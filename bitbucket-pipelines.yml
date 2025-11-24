@@ -1,0 +1,55 @@
+image: node:20
+
+definitions:
+  steps:
+    - step: &install-dependencies
+        name: Step 1 - Install Dependencies
+        caches:
+          - node
+        script:
+          - echo "📦 Installing npm dependencies..."
+          - npm install
+          - echo "✅ Dependencies installed successfully"
+        artifacts:
+          - node_modules/**
+
+    - step: &build-app
+        name: Step 2 - Build Application
+        script:
+          - echo "🏗️ Setting up production environment variables..."
+          - echo "VITE_API_BASE_URL=$VITE_API_BASE_URL" > .env.production
+          - echo "VITE_APP_URL=$VITE_APP_URL" >> .env.production
+          - echo "VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN" >> .env.production
+          - echo "🏗️ Building application for production..."
+          - npm run build:prod
+          - echo "✅ Build completed successfully"
+          - ls -la dist/
+        artifacts:
+          - dist/**
+
+    - step: &deploy-s3
+        name: Step 3 - Setup AWS & Deploy to S3
+        deployment: production
+        script:
+          - echo "☁️ Installing AWS CLI..."
+          - apt-get update && apt-get install -y awscli
+          - echo "🔧 Checking AWS CLI version..."
+          - aws --version
+          - echo "✅ AWS CLI setup complete"
+          - echo "🚀 Starting deployment to S3..."
+          - echo "📤 Syncing files to S3..."
+          - aws s3 sync dist/ s3://$AWS_S3_BUCKET --delete --region $AWS_REGION
+          - echo "✅ Deployment completed successfully!"
+
+pipelines:
+  branches:
+    dev-ts:
+      - step: *install-dependencies
+      - step: *build-app
+      - step: *deploy-s3
+
+  custom:
+    deploy-to-s3:
+      - step: *install-dependencies
+      - step: *build-app
+      - step: *deploy-s3
